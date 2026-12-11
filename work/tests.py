@@ -69,3 +69,20 @@ class WorkspaceTests(TestCase):
     def test_https_redirect(self):
         self.assertEqual(self.client.get(reverse("login")).status_code, 301)
         self.assertEqual(self.client.get(reverse("login"), secure=True).status_code, 200)
+
+    def test_multiple_project_leads(self):
+        User = get_user_model()
+        steff = User.objects.create_user(username="steff", first_name="Steff")
+        esteban = User.objects.create_user(username="esteban", first_name="Esteban")
+        self.client.force_login(self.user)
+        response = self.client.get(reverse("project_new"), secure=True)
+        self.assertContains(response, 'type="checkbox"')
+        self.assertContains(response, "Steff")
+        data = {"title":"Shared project","status":"planned","progress":0,"monthly_roi":0,"leads":[steff.pk,esteban.pk]}
+        self.assertEqual(self.client.post(reverse("project_new"),data,secure=True).status_code,302)
+        project = Project.objects.get(title="Shared project")
+        self.assertEqual(set(project.leads.values_list("pk",flat=True)),{steff.pk,esteban.pk})
+        self.assertContains(self.client.get(reverse("projects"),secure=True),"Steff")
+        data["leads"] = [steff.pk,self.user.pk]
+        self.assertEqual(self.client.post(reverse("project_edit",args=[project.pk]),data,secure=True).status_code,302)
+        self.assertEqual(set(project.leads.values_list("pk",flat=True)),{steff.pk,self.user.pk})

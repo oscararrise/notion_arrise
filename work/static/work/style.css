@@ -58,3 +58,11 @@ tr:hover td{background:#f3effc}
 .login .brand-caption{color:#7054a0;margin:0}
 .login h1{margin-top:24px}
 @media(max-width:850px){.sidebar{width:auto}.brand{flex-direction:row;align-items:center}.brand-logo{width:110px;height:62px}.brand-caption{margin:0}main{margin:0}.content{padding:18px}.hero{padding:25px;min-height:0}.metrics strong{font-size:25px}}
+
+/* Multi-lead selection without keyboard modifiers. */
+.editor .lead-picker{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;max-height:250px;overflow:auto;padding:2px}
+.editor .lead-picker label{display:flex;align-items:center;gap:9px;padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:#faf9fd;cursor:pointer;font-weight:600}
+.editor .lead-picker label:has(input:checked){border-color:#7956bd;background:#eee8fa;color:#4e3687}
+.editor .lead-picker input{accent-color:#6646aa;width:17px;height:17px;flex-shrink:0;margin:0}
+.editor fieldset{border:0;padding:0;margin:0 0 18px;min-width:0}
+.editor legend{font-weight:700;margin-bottom:8px}
