@@ -2,6 +2,10 @@ from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.shortcuts import render,redirect,get_object_or_404
 from django.db.models import Q,Sum
+from django.db import transaction
+from django.contrib.auth import get_user_model
+from django import forms
+from django.http import JsonResponse
 from django.views.decorators.http import require_POST
 from django.http import HttpResponseBadRequest
 from django.utils import timezone
@@ -20,7 +24,12 @@ def projects(request):
     data=Project.objects.prefetch_related("leads")
     if q: data=data.filter(Q(title__icontains=q)|Q(impact_area__icontains=q)|Q(description__icontains=q))
     if request.GET.get("status") in Status.values: data=data.filter(status=request.GET["status"])
-    return render(request,"work/projects.html",{"groups":groups(data),"q":q,"statuses":Status.choices,"count":data.count()})
+    view=request.GET.get("view","all")
+    if view=="active": data=data.exclude(status__in=[Status.DONE,Status.ARCHIVED,Status.CANCELLED])
+    if view=="mine": data=data.filter(leads=request.user)
+    sort=request.GET.get("sort","updated")
+    data=data.order_by({"title":"title","due":"due_date","progress":"-progress","roi":"-monthly_roi"}.get(sort,"-updated_at"),"pk")
+    return render(request,"work/projects.html",{"groups":groups(data),"q":q,"statuses":Status.choices,"count":data.count(),"view":view,"sort":sort,"people":get_user_model().objects.order_by("first_name","username")})
 def task_list(request,only_backlog=False):
     data=Task.objects.select_related("project","assignee")
     if only_backlog: data=data.filter(status=Status.BACKLOG)
@@ -61,3 +70,38 @@ def move_task(request,pk):
     return redirect("tasks")
 @login_required
 def ops(request): return render(request,"work/ops.html",{"notes":Note.objects.select_related("author")})
+
+
+@login_required
+@require_POST
+@transaction.atomic
+def project_inline(request,pk):
+    project=get_object_or_404(Project.objects.select_for_update(),pk=pk)
+    field=request.POST.get("field")
+    allowed={"title","status","progress","start_date","due_date","completed_date","decommission_date","project_type","impact_area","stakeholders","monthly_roi","units_per_month","minutes_per_run","monthly_hours_saved","leads"}
+    if field not in allowed: return JsonResponse({"error":"Unsupported field"},status=400)
+    InlineForm=forms.modelform_factory(Project,fields=[field])
+    form=InlineForm(request.POST,instance=project)
+    if not form.is_valid(): return JsonResponse({"error": "; ".join(message for errors in form.errors.values() for message in errors)},status=400)
+    form.save()
+    return JsonResponse({"ok":True,"annual_roi":str(project.annual_roi) if project.annual_roi is not None else ""})
+
+@login_required
+@require_POST
+def project_bulk(request):
+    ids=request.POST.getlist("ids")
+    status=request.POST.get("status")
+    if status not in Status.values or not ids or not all(i.isdigit() for i in ids):
+        return HttpResponseBadRequest("Invalid selection")
+    count=Project.objects.filter(pk__in=ids).update(status=status,updated_at=timezone.now())
+    messages.success(request,f"{count} projects updated.")
+    return redirect("projects")
+
+@login_required
+@require_POST
+def project_quick(request):
+    title=request.POST.get("title","").strip()
+    status=request.POST.get("status")
+    if not title or len(title)>220 or status not in Status.values: return HttpResponseBadRequest("Invalid project")
+    Project.objects.create(title=title,status=status)
+    return redirect("projects")

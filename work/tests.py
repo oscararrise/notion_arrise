@@ -86,3 +86,42 @@ class WorkspaceTests(TestCase):
         data["leads"] = [steff.pk,self.user.pk]
         self.assertEqual(self.client.post(reverse("project_edit",args=[project.pk]),data,secure=True).status_code,302)
         self.assertEqual(set(project.leads.values_list("pk",flat=True)),{steff.pk,self.user.pk})
+
+    def test_project_inline_and_bulk(self):
+        p=Project.objects.create(title="Inline")
+        url=reverse("project_inline",args=[p.pk])
+        self.assertEqual(self.client.post(url,{"field":"progress","progress":25},secure=True).status_code,302)
+        self.client.force_login(self.user)
+        self.assertEqual(self.client.post(url,{"field":"progress","progress":101},secure=True).status_code,400)
+        self.assertEqual(self.client.post(url,{"field":"progress","progress":25},secure=True).status_code,200)
+        self.assertEqual(self.client.post(url,{"field":"leads","leads":[self.user.pk]},secure=True).status_code,200)
+        p.refresh_from_db()
+        self.assertEqual(p.progress,25)
+        self.assertEqual(list(p.leads.all()),[self.user])
+        self.assertContains(self.client.get("/projects/?view=mine",secure=True),"Inline")
+        self.assertEqual(self.client.post(reverse("project_bulk"),{"ids":[p.pk],"status":"done"},secure=True).status_code,302)
+        p.refresh_from_db()
+        self.assertEqual(p.status,Status.DONE)
+        self.assertEqual(self.client.post(reverse("project_quick"),{"title":"Quick","status":"active"},secure=True).status_code,302)
+        self.assertTrue(Project.objects.filter(title="Quick").exists())
+        for view in ["all","active","mine","impact","board"]:
+            self.assertEqual(self.client.get("/projects/?view="+view,secure=True).status_code,200)
+
+    def test_import_projects(self):
+        import tempfile
+        from io import StringIO
+        from django.core.management import call_command
+        from pathlib import Path
+        header="Project\tDescription\tStatus\tLead\tImpact area\tStart date\tEstimated completed date\tDecommission date\tUnits run per month\tMinutes saved per run\tMonthly hours saved\tMonthly ROI (EUR)\n"
+        row="Imported\tDetails\tComplete\tAleks B\tTA\t1/Jan/26\t2/Jan/26\t\t4\t20\t1\t€ 21.50\n"
+        with tempfile.TemporaryDirectory() as directory:
+            p=Path(directory)/"projects.tsv"
+            p.write_text(header+row)
+            call_command("import_projects",str(p),stdout=StringIO())
+            self.assertFalse(Project.objects.exists())
+            call_command("import_projects",str(p),apply=True,stdout=StringIO())
+            project=Project.objects.get()
+            self.assertEqual(str(project.monthly_roi),"21.50")
+            self.assertFalse(project.leads.get().is_active)
+            call_command("import_projects",str(p),apply=True,stdout=StringIO())
+            self.assertEqual(Project.objects.count(),1)

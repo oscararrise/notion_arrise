@@ -61,3 +61,16 @@ SQLite is for local development; Compose uses PostgreSQL.
 
 ## Demo users
 Run `python manage.py seed_demo_users` in the configured environment to create Oscar, Steff and Esteban as non-staff users. Each new user gets a unique random password printed once. Existing accounts (including any administrator) are left untouched. Share passwords privately and use fictional data until corporate access controls are approved.
+
+## Project portfolio and private import
+The portfolio supports inline editing, group selection and bulk status updates, direct creation by status, active/my/impact/board views and sorting. The impact view stores source-reported monthly hours and ROI independently (it does not overwrite supplied figures with estimates).
+
+Import private project data from a UTF-8 TSV file outside the repository. Header:
+`Project, Description, Status, Lead, Impact area, Start date, Estimated completed date, Decommission date, Units run per month, Minutes saved per run, Monthly hours saved, Monthly ROI (EUR)` (tab-separated, dates d/Mon/yy).
+
+```bash
+python manage.py import_projects /private/path/projects.tsv
+python manage.py import_projects /private/path/projects.tsv --apply
+```
+
+The first command validates and rolls back; the second saves new projects and skips existing titles. Missing lead accounts are inactive placeholders without usable passwords. Invalid target dates are preserved in descriptions for review. Do not commit the export to GitHub.
