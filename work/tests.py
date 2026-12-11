@@ -125,3 +125,16 @@ class WorkspaceTests(TestCase):
             self.assertFalse(project.leads.get().is_active)
             call_command("import_projects",str(p),apply=True,stdout=StringIO())
             self.assertEqual(Project.objects.count(),1)
+
+    def test_compact_portfolio_views(self):
+        self.client.force_login(self.user)
+        Project.objects.create(title="Active work",status=Status.ACTIVE,progress=42)
+        response=self.client.get("/projects/",secure=True)
+        self.assertContains(response,"delivery-table")
+        self.assertContains(response,"Active work")
+        self.assertContains(response,'aria-label="Progress"')
+        self.assertNotContains(response,'aria-label="Monthly ROI"')
+        impact=self.client.get("/projects/?view=impact",secure=True)
+        self.assertContains(impact,"impact-table")
+        self.assertContains(impact,'aria-label="Monthly ROI"')
+        self.assertContains(impact,'aria-label="Monthly hours saved"')

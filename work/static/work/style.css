@@ -93,3 +93,62 @@ tr:hover td{background:#f3effc}
 .quick-add input{flex:1;max-width:320px}
 .quick-add button{padding:7px 12px}
 .portfolio-group{border-radius:12px}
+
+/* Compact portfolio: readable values first, controls only when editing. */
+.portfolio-heading{margin-bottom:16px}
+.portfolio-heading h1{font-size:32px;letter-spacing:-1px}
+.portfolio-filters{padding:7px 10px;margin-bottom:8px;gap:8px}
+.portfolio-filters input,.portfolio-filters select,.portfolio-filters button{padding:6px 10px;font-size:13px}
+.portfolio-group{background:transparent;border:0;box-shadow:none;border-radius:0;margin-bottom:10px;overflow:visible}
+.portfolio-group>summary{padding:8px 10px;font-size:13px;gap:8px;border-left:3px solid #dcd1f6}
+.portfolio-group>summary .pill{font-size:12px;padding:3px 9px}
+.portfolio-group .table-wrap{border:1px solid #e6e1ef;background:#fff;border-radius:8px;overflow:auto}
+.portfolio-table{table-layout:fixed;width:100%;min-width:1060px;font-size:13px;white-space:normal}
+.portfolio-table.impact-table{min-width:1240px}
+.portfolio-table col.col-select{width:36px}
+.portfolio-table col.col-project{width:29%}
+.portfolio-table col.col-leads{width:20%}
+.portfolio-table col.col-status{width:140px}
+.portfolio-table col.col-date{width:112px}
+.portfolio-table col.col-progress{width:110px}
+.portfolio-table col.col-impact{width:135px}
+.portfolio-table col.col-metric{width:112px}
+.portfolio-table col.col-money{width:125px}
+.portfolio-table.impact-table col.col-project{width:280px}
+.portfolio-table.impact-table col.col-leads{width:210px}
+.portfolio-table th{font-size:11px;font-weight:650;text-transform:none;letter-spacing:.15px;background:#f8f6fc;color:#665a80;padding:9px 10px;border-top:0}
+.portfolio-table td{padding:3px 7px;vertical-align:middle;border-right:1px solid #f1eef6;min-height:36px}
+.portfolio-table td:nth-child(1),.portfolio-table th:nth-child(1){position:sticky;left:0;z-index:2;background:#fff;text-align:center;padding:4px}
+.portfolio-table td:nth-child(2),.portfolio-table th:nth-child(2){position:sticky;left:36px;z-index:2;background:#fff;box-shadow:1px 0 #e6e1ef}
+.portfolio-table th:nth-child(-n+2){background:#f8f6fc;z-index:3}
+.portfolio-table tr:hover td{background:#faf8ff}
+.portfolio-table .row-selected td{background:#eee8fa}
+.portfolio-table .title-cell{min-width:0;gap:4px}
+.portfolio-table .title-cell input[data-field]{min-width:0}
+.portfolio-table .title-cell a{flex-shrink:0;padding:4px 7px;background:transparent;color:#7867a7}
+.portfolio-table .title-cell a:hover{background:#e8e0fa}
+.portfolio-table .cell-value{display:flex;align-items:center;gap:5px;width:100%;min-height:30px;text-align:left;background:transparent;color:inherit;border:1px solid transparent;padding:4px 5px;font:inherit;white-space:normal;overflow-wrap:anywhere;box-shadow:none}
+.portfolio-table .cell-value:hover{background:#f2ecfc;border-color:#e0d5f3;color:inherit;box-shadow:none}
+.portfolio-table .cell-value[hidden],.portfolio-table input[hidden]{display:none}
+.portfolio-table .title-cell .cell-value{font-weight:600;line-height:1.35}
+.portfolio-table .empty-value{color:#aaa2b5}
+.portfolio-table .cell-value progress{width:48px;min-width:30px;height:7px;flex-shrink:0}
+.portfolio-table .cell-value span{white-space:nowrap;font-size:12px}
+.portfolio-table input[data-field]{padding:4px 5px;max-width:none;min-width:0;width:100%;font-size:13px}
+.portfolio-table input[type=date]{min-width:0}
+.portfolio-table select[data-field]{width:100%;max-width:none;min-width:122px;padding:5px 8px;border-radius:18px;font-size:12px;font-weight:650;cursor:pointer}
+.portfolio-table select.active{background:#e6defa;color:#563797}
+.portfolio-table select.done{background:#d6f5e8;color:#236747}
+.portfolio-table select.blocked{background:#fce5ea;color:#9c344a}
+.portfolio-table select.planned{background:#fff0d3;color:#825716}
+.portfolio-table select.backlog{background:#ede8f8;color:#65469e}
+.portfolio-table select.archived,.portfolio-table select.cancelled{background:#ecebf0;color:#6b6478}
+.portfolio-table .lead-pop summary{padding:4px 2px;max-width:none;min-width:0;gap:4px;line-height:1.3}
+.portfolio-table .lead-pop summary:before{display:none}
+.portfolio-table .person-chip{display:inline-flex;align-items:center;gap:4px;background:transparent;color:#44365d;font-size:12px;padding:2px;white-space:normal;overflow-wrap:anywhere}
+.person-initial{display:inline-grid;place-items:center;width:20px;height:20px;flex-shrink:0;border-radius:50%;background:#dfd3f8;color:#5a3f95;font-size:10px;font-weight:700}
+.portfolio-group .quick-add{padding:6px 10px;gap:5px}
+.portfolio-group .quick-add input{background:transparent;border:0;font-size:13px;padding:5px 8px}
+.portfolio-group .quick-add button{font-size:12px;background:#eee8fa;color:#573a91;padding:5px 10px}
+#save-feedback{min-height:18px;margin:3px 0 8px;color:#746987}
+#save-feedback.error{color:#a32b31}

@@ -16,16 +16,48 @@
     if(annual) annual.textContent=result.annual_roi;
     report('Saved successfully');
   }
+  // Keep the table in a readable display mode until a property is edited.
+  const displayValues = new Map();
+  function renderValue(input, display) {
+    display.textContent='';
+    if(input.dataset.field==='progress') {
+      const meter=document.createElement('progress');
+      meter.max=100; meter.value=Number(input.value)||0;
+      const label=document.createElement('span'); label.textContent=input.value+'%';
+      display.append(meter,label);
+    } else {
+      display.textContent=input.value || '—';
+      display.classList.toggle('empty-value',!input.value);
+    }
+    display.title=input.value || 'Click to edit';
+  }
+  document.querySelectorAll('.portfolio-table input[data-field]').forEach(input=>{
+    const button=document.createElement('button');
+    button.type='button'; button.className='cell-value';
+    button.setAttribute('aria-label','Edit '+input.getAttribute('aria-label'));
+    input.before(button); input.hidden=true;
+    renderValue(input,button); displayValues.set(input,button);
+    button.addEventListener('click',()=>{
+      button.hidden=true; input.hidden=false; input.focus();
+      if(input.type==='text') input.select();
+    });
+    input.addEventListener('blur',()=>{input.hidden=true;button.hidden=false;renderValue(input,button);});
+    input.addEventListener('keydown',event=>{
+      if(event.key==='Enter'){event.preventDefault();input.blur();}
+      if(event.key==='Escape'){event.preventDefault();input.value=input.dataset.savedValue;input.blur();}
+    });
+    input.dataset.savedValue=input.value;
+  });
   document.querySelectorAll('[data-field]').forEach(input=>{
     let previous=input.value;
     input.addEventListener('change',async()=>{
       input.disabled=true;
       try {
         await save(input.closest('.project-row'),input.dataset.field,[input.value]);
-        previous=input.value;
+        previous=input.value; input.dataset.savedValue=previous;
         if(input.dataset.field==='status') location.reload();
       } catch(error) { input.value=previous; report(error.message,true); }
-      finally { input.disabled=false; }
+      finally { input.disabled=false; if(displayValues.has(input)) renderValue(input,displayValues.get(input)); }
     });
   });
   document.querySelectorAll('[data-save-leads]').forEach(button=>button.addEventListener('click',async()=>{

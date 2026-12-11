@@ -29,7 +29,7 @@ def projects(request):
     if view=="mine": data=data.filter(leads=request.user)
     sort=request.GET.get("sort","updated")
     data=data.order_by({"title":"title","due":"due_date","progress":"-progress","roi":"-monthly_roi"}.get(sort,"-updated_at"),"pk")
-    return render(request,"work/projects.html",{"groups":groups(data),"q":q,"statuses":Status.choices,"count":data.count(),"view":view,"sort":sort,"people":get_user_model().objects.order_by("first_name","username")})
+    return render(request,"work/projects.html",{"groups":sorted(groups(data),key=lambda group: ["active","planned","backlog","blocked","done","archived","cancelled"].index(group[2])),"q":q,"statuses":Status.choices,"count":data.count(),"view":view,"sort":sort,"people":get_user_model().objects.order_by("first_name","username")})
 def task_list(request,only_backlog=False):
     data=Task.objects.select_related("project","assignee")
     if only_backlog: data=data.filter(status=Status.BACKLOG)
