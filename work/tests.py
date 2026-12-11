@@ -1,32 +1,33 @@
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.contrib.auth import get_user_model
 from django.urls import reverse
 from .models import Project,Task,Status,Note
 from .forms import ProjectForm
+@override_settings(ALLOWED_HOSTS=["testserver"])
 class WorkspaceTests(TestCase):
     def setUp(self):
         self.user=get_user_model().objects.create_user(username="tester",password="test-password")
     def test_auth_required(self):
         for name in ["dashboard","projects","tasks","backlog","ops"]:
-            self.assertEqual(self.client.get(reverse(name)).status_code,302)
+            self.assertEqual(self.client.get(reverse(name), secure=True).status_code,302)
     def test_pages(self):
         self.client.force_login(self.user)
         for name in ["dashboard","projects","tasks","backlog","ops","project_new","task_new","note_new"]:
-            self.assertEqual(self.client.get(reverse(name)).status_code,200)
-        self.assertEqual(self.client.get("/tasks/?view=board").status_code,200)
+            self.assertEqual(self.client.get(reverse(name), secure=True).status_code,200)
+        self.assertEqual(self.client.get("/tasks/?view=board", secure=True).status_code,200)
     def test_task_flow(self):
         self.client.force_login(self.user)
         p=Project.objects.create(title="Portal")
-        response=self.client.post(reverse("task_new"),{"title":"Build API","project":p.pk,"status":"backlog","priority":"high","assignee":self.user.pk})
+        response=self.client.post(reverse("task_new"),{"title":"Build API","project":p.pk,"status":"backlog","priority":"high","assignee":self.user.pk}, secure=True)
         self.assertEqual(response.status_code,302)
         task=Task.objects.get()
-        self.assertContains(self.client.get("/backlog/"),"Build API")
-        self.assertEqual(self.client.get(reverse("move_task",args=[task.pk])).status_code,405)
-        self.assertEqual(self.client.post(reverse("move_task",args=[task.pk]),{"status":"garbage"}).status_code,400)
-        self.client.post(reverse("move_task",args=[task.pk]),{"status":"active"})
+        self.assertContains(self.client.get("/backlog/", secure=True),"Build API")
+        self.assertEqual(self.client.get(reverse("move_task",args=[task.pk]), secure=True).status_code,405)
+        self.assertEqual(self.client.post(reverse("move_task",args=[task.pk]),{"status":"garbage"}, secure=True).status_code,400)
+        self.client.post(reverse("move_task",args=[task.pk]),{"status":"active"}, secure=True)
         task.refresh_from_db()
         self.assertEqual(task.status,Status.ACTIVE)
-        self.assertNotContains(self.client.get("/backlog/"),"Build API")
+        self.assertNotContains(self.client.get("/backlog/", secure=True),"Build API")
     def test_project_validation(self):
         form=ProjectForm(data={"title":"Test","status":"planned","start_date":"2026-04-02","due_date":"2026-03-01","progress":101,"monthly_roi":0})
         self.assertFalse(form.is_valid())
@@ -34,7 +35,7 @@ class WorkspaceTests(TestCase):
         self.assertIn("due_date",form.errors)
     def test_note(self):
         self.client.force_login(self.user)
-        self.client.post(reverse("note_new"),{"title":"Decision","body":"Use PostgreSQL"})
+        self.client.post(reverse("note_new"),{"title":"Decision","body":"Use PostgreSQL"}, secure=True)
         self.assertEqual(Note.objects.get().author,self.user)
 
     def test_seed_demo_users(self):
@@ -43,7 +44,7 @@ class WorkspaceTests(TestCase):
         User = get_user_model()
         existing = User.objects.create_superuser(username="oscar", password="original-password")
         output = StringIO()
-        call_command("seed_demo_users", stdout=output)
+        call_command("seed_demo_users", stdout=output, no_color=True)
         self.assertIn("already exists", output.getvalue())
         for username in ["steff","esteban"]:
             user=User.objects.get(username=username)
@@ -55,11 +56,16 @@ class WorkspaceTests(TestCase):
         self.assertTrue(existing.check_password("original-password"))
         self.assertTrue(existing.is_superuser)
         second = StringIO()
-        call_command("seed_demo_users", stdout=second)
+        call_command("seed_demo_users", stdout=second, no_color=True)
         self.assertEqual(second.getvalue().count("already exists"),3)
 
     def test_branding(self):
-        response = self.client.get(reverse("login"))
+        response = self.client.get(reverse("login"), secure=True)
         self.assertContains(response, "/static/work/logo.jpg")
         self.client.force_login(self.user)
-        self.assertContains(self.client.get(reverse("dashboard")), 'aria-current="page"')
+        self.assertContains(self.client.get(reverse("dashboard"), secure=True), 'aria-current="page"')
+
+    @override_settings(SECURE_SSL_REDIRECT=True)
+    def test_https_redirect(self):
+        self.assertEqual(self.client.get(reverse("login")).status_code, 301)
+        self.assertEqual(self.client.get(reverse("login"), secure=True).status_code, 200)
