@@ -36,3 +36,30 @@ class WorkspaceTests(TestCase):
         self.client.force_login(self.user)
         self.client.post(reverse("note_new"),{"title":"Decision","body":"Use PostgreSQL"})
         self.assertEqual(Note.objects.get().author,self.user)
+
+    def test_seed_demo_users(self):
+        from django.core.management import call_command
+        from io import StringIO
+        User = get_user_model()
+        existing = User.objects.create_superuser(username="oscar", password="original-password")
+        output = StringIO()
+        call_command("seed_demo_users", stdout=output)
+        self.assertIn("already exists", output.getvalue())
+        for username in ["steff","esteban"]:
+            user=User.objects.get(username=username)
+            password=next(line.split(": ",1)[1] for line in output.getvalue().splitlines() if line.startswith(username+": "))
+            self.assertTrue(user.check_password(password))
+            self.assertFalse(user.is_staff)
+            self.assertFalse(user.is_superuser)
+        existing.refresh_from_db()
+        self.assertTrue(existing.check_password("original-password"))
+        self.assertTrue(existing.is_superuser)
+        second = StringIO()
+        call_command("seed_demo_users", stdout=second)
+        self.assertEqual(second.getvalue().count("already exists"),3)
+
+    def test_branding(self):
+        response = self.client.get(reverse("login"))
+        self.assertContains(response, "/static/work/logo.jpg")
+        self.client.force_login(self.user)
+        self.assertContains(self.client.get(reverse("dashboard")), 'aria-current="page"')

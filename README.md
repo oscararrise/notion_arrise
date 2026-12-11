@@ -1,6 +1,6 @@
 # ARRISE Workspace
 
-An independent team project and backlog management application built with Django 5.2, PostgreSQL, Gunicorn and Nginx. English UI with an original dark-slate and gold visual system; no third-party proprietary UI assets. Colors are provisional until approved by brand stakeholders.
+An independent team project and backlog management application built with Django 5.2, PostgreSQL, Gunicorn and Nginx. English UI with an original deep-purple, lavender and mint visual system; using the existing ARRISE logo from the internal Referrals repository.
 
 ## Features
 - Dashboard: active projects, pending tasks, blocked/overdue tasks and estimated monthly ROI.
@@ -58,3 +58,6 @@ python manage.py test
 python manage.py runserver
 ```
 SQLite is for local development; Compose uses PostgreSQL.
+
+## Demo users
+Run `python manage.py seed_demo_users` in the configured environment to create Oscar, Steff and Esteban as non-staff users. Each new user gets a unique random password printed once. Existing accounts (including any administrator) are left untouched. Share passwords privately and use fictional data until corporate access controls are approved.
