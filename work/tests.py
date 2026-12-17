@@ -138,3 +138,89 @@ class WorkspaceTests(TestCase):
         self.assertContains(impact,"impact-table")
         self.assertContains(impact,'aria-label="Monthly ROI"')
         self.assertContains(impact,'aria-label="Monthly hours saved"')
+
+import json
+from django.core.files.uploadedfile import SimpleUploadedFile
+from .models import SavedView, PropertyDefinition, PropertyValue, ActivityLog, AutomationRule, Notification, PageBlock, Attachment
+from .workspace import formula
+
+@override_settings(ALLOWED_HOSTS=["testserver"])
+class AdvancedWorkspaceTests(TestCase):
+    def setUp(self):
+        self.user=get_user_model().objects.create_user(username="member",password="test-only")
+        self.other=get_user_model().objects.create_user(username="other",password="test-only")
+        self.p=Project.objects.create(title="Existing project",progress=20,status=Status.ACTIVE)
+        self.p.leads.add(self.other)
+        self.client.force_login(self.user)
+    def mutate(self,action,**data):
+        return self.client.post(reverse("workspace_mutate"),json.dumps({"action":action,**data}),content_type="application/json",secure=True)
+    def test_same_member_access_and_audit(self):
+        r=self.mutate("edit",id=self.p.pk,revision=0,field="progress",value=75)
+        self.assertEqual(r.status_code,200,r.content)
+        self.assertEqual(r.json()["row"]["progress"],75)
+        self.assertEqual(ActivityLog.objects.get().before,20)
+        self.assertEqual(self.mutate("edit",id=self.p.pk,revision=0,field="progress",value=10).status_code,409)
+        self.client.force_login(self.other)
+        self.assertEqual(self.mutate("edit",id=self.p.pk,revision=1,field="progress",value=90).status_code,200)
+    def test_dynamic_properties_formula(self):
+        self.assertEqual(self.mutate("property",name="Cost",kind="number").status_code,200)
+        prop=PropertyDefinition.objects.get()
+        self.assertEqual(self.mutate("edit",id=self.p.pk,revision=0,field=f"p_{prop.pk}",value="10").status_code,200)
+        self.assertEqual(self.mutate("property",name="Annual",kind="formula",formula=f"p_{prop.pk} * 12").status_code,200)
+        f=PropertyDefinition.objects.get(name="Annual")
+        data=self.client.get(reverse("workspace_data"),secure=True).json()
+        self.assertEqual(data["rows"][0][f"p_{f.pk}"],"120.00")
+        self.assertEqual(self.mutate("property",name="Unsafe",kind="formula",formula="__import__('os')").status_code,400)
+        self.assertEqual(self.mutate("edit",id=self.p.pk,revision=1,field=f"p_{f.pk}",value=2).status_code,400)
+    def test_view_privacy_and_preferences(self):
+        saved=self.mutate("view_save",name="Private",shared=False,config={"columns":["title"]}).json()["view"]
+        shared=self.mutate("view_save",name="Shared",shared=True,config={"columns":["title"]}).json()["view"]
+        self.assertEqual(self.mutate("pref",key="all",config={"columns":["title"]}).status_code,200)
+        self.client.force_login(self.other)
+        data=self.client.get(reverse("workspace_data"),secure=True).json()
+        self.assertEqual([x["id"] for x in data["views"]],[shared["id"]])
+        self.assertEqual(data["prefs"],{})
+        self.assertEqual(self.mutate("view_delete",id=saved["id"]).status_code,404)
+        self.assertEqual(self.mutate("view_delete",id=shared["id"]).status_code,404)
+    def test_atomic_paste_and_validation(self):
+        edits=[{"id":self.p.pk,"revision":0,"field":"title","value":"Updated"},{"id":self.p.pk,"revision":0,"field":"progress","value":101}]
+        self.assertEqual(self.mutate("paste",edits=edits).status_code,400)
+        self.p.refresh_from_db(); self.assertEqual(self.p.title,"Existing project")
+        edits[1]["value"]=95
+        self.assertEqual(self.mutate("paste",edits=edits).status_code,200)
+        self.p.refresh_from_db(); self.assertEqual(self.p.progress,95); self.assertEqual(self.p.revision,1)
+    def test_automation_and_board(self):
+        self.assertEqual(self.mutate("rule",name="Completion",status="done",rule_action="progress",progress=100).status_code,200)
+        self.assertEqual(self.mutate("rule",name="Notify",status="done",rule_action="notify").status_code,200)
+        self.assertEqual(self.mutate("move",id=self.p.pk,revision=0,status="done",order=[self.p.pk]).status_code,200)
+        self.p.refresh_from_db();self.assertEqual(self.p.progress,100);self.assertEqual(self.p.board_position,1)
+        self.assertEqual(Notification.objects.get().recipient,self.other)
+    def test_pages_comments_files_and_restore(self):
+        url=reverse("page_action",args=[self.p.pk])
+        self.assertEqual(self.client.post(url,{"action":"block","kind":"heading","text":"Documentation"},secure=True).status_code,302)
+        self.assertEqual(PageBlock.objects.count(),1)
+        self.assertEqual(self.client.post(url,{"action":"comment","body":"Hello @other"},secure=True).status_code,302)
+        self.assertEqual(Notification.objects.get().recipient,self.other)
+        self.assertEqual(self.client.post(url,{"action":"upload","file":SimpleUploadedFile("qa.txt",b"data")},secure=True).status_code,302)
+        a=Attachment.objects.get()
+        dl=self.client.get(reverse("attachment_download",args=[a.pk]),secure=True)
+        self.assertEqual(b"".join(dl.streaming_content),b"data")
+        self.assertEqual(self.client.get(reverse("project_page",args=[self.p.pk]),secure=True).status_code,200)
+        self.assertEqual(self.mutate("edit",id=self.p.pk,revision=0,field="progress",value=90).status_code,200)
+        log=ActivityLog.objects.filter(field="progress").first()
+        self.assertEqual(self.client.post(url,{"action":"restore","id":log.pk},secure=True).status_code,302)
+        self.p.refresh_from_db();self.assertEqual(self.p.progress,20)
+        self.client.logout()
+        self.assertEqual(self.client.get(reverse("attachment_download",args=[a.pk]),secure=True).status_code,302)
+        self.assertEqual(self.client.get(reverse("workspace_data"),secure=True).status_code,302)
+    def test_excel_export(self):
+        from openpyxl import load_workbook
+        from io import BytesIO
+        r=self.client.post(reverse("workspace_export"),json.dumps({"ids":[self.p.pk],"columns":["title","progress"]}),content_type="application/json",secure=True)
+        self.assertEqual(r.status_code,200)
+        wb=load_workbook(BytesIO(b"".join(r.streaming_content)))
+        self.assertEqual(list(wb.active.values),[("Project","Progress"),("Existing project",20)])
+    def test_legacy_update_participates_in_revision(self):
+        self.assertEqual(self.client.post(reverse("project_inline",args=[self.p.pk]),{"field":"title","title":"Legacy"},secure=True).status_code,200)
+        self.p.refresh_from_db();self.assertEqual(self.p.revision,1)
+        self.assertEqual(ActivityLog.objects.get().after,"Legacy")

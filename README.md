@@ -74,3 +74,30 @@ python manage.py import_projects /private/path/projects.tsv --apply
 ```
 
 The first command validates and rolls back; the second saves new projects and skips existing titles. Missing lead accounts are inactive placeholders without usable passwords. Invalid target dates are preserved in descriptions for review. Do not commit the export to GitHub.
+
+## Advanced Projects workspace
+
+The project portfolio now includes an ARRISE-branded interactive grid, six built-in views, custom views (personal or shared), persistent personal column settings, multi-condition filters and multi-column sorting. Projects remain shared among authenticated team members; only saved-view configuration ownership and personal preferences are private. No new role is required. Staff administration continues to use Django's existing permissions.
+
+Open the project title's arrow for project documentation, blocks, tasks, file attachments, comments and field history. Attachments are served only after authentication; the current storage cap is 1.5 MB per file. For image/file blocks, enter the attachment ID shown in the project file list. For table blocks, paste tab-separated rows. Mentions use @username. Formulas support numeric property keys and arithmetic only (e.g. units_per_month * minutes_per_run / 60); custom numeric fields use p_ID. Right-click a grid cell to paste TSV (up to 500 supported cells in one transaction). Exports include CSV and XLSX. Workflow rules trigger on a change to the configured status and can notify leads or set progress; historical source ROI values are not automatically recomputed.
+
+Limitations: the documentation editor uses typed blocks with plain text rather than a full rich-text collaborative editor. There is optimistic concurrency for grid edits, not live multi-user cursors or synchronized text editing. Existing Django admin and direct database writes do not participate in the app-level history. Notifications are in-app, not email. User preferences are personal even when a view is shared; only a view owner can change its shared definition. Custom-property archive retains values. The grid fetches projects in batches of 250 and filters the loaded portfolio client-side; very large portfolios require later server-side filtering/virtualization. Keep internal data out of the public repository.
+
+### Safe upgrade on Ubuntu
+From the existing checkout, first check for local changes. Run a database backup before migration. The following builds the new image and runs the tests in an isolated SQLite database before restarting the running services:
+```bash
+cd ~/apps/notion_arrise
+git status --short
+umask 077
+mkdir -p ~/backups/notion_arrise
+backup="$HOME/backups/notion_arrise/workspace-$(date +%Y%m%d-%H%M%S).dump"
+docker compose exec -T db pg_dump -U workspace -d workspace -Fc > "$backup" && test -s "$backup"
+git pull --ff-only origin main
+docker compose build web
+docker compose run --rm --no-deps -e POSTGRES_HOST= -e DJANGO_DEBUG=1 web python manage.py test
+docker compose up -d
+docker compose exec web python manage.py check
+docker compose exec web python manage.py showmigrations work
+docker compose ps
+```
+The migrations are additive (004 advanced workspace, 005 task parent). Keep the original backup private. Do not run down -v or delete the PostgreSQL volume. If tests fail, do not proceed with the restart. For a rollback, use the previous code revision and the preserved database backup as appropriate, accounting for any writes made since the backup.

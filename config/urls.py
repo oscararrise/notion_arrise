@@ -1,8 +1,10 @@
 from django.contrib import admin
 from django.contrib.auth import views as auth
 from django.urls import path
-from work import views
+from work import views, workspace
 urlpatterns=[
+ path("workspace/export/",workspace.export_excel,name="workspace_export"),path("workspace/data/",workspace.data,name="workspace_data"),path("workspace/mutate/",workspace.mutate,name="workspace_mutate"),
+ path("projects/<int:pk>/page/",workspace.detail,name="project_page"),path("projects/<int:pk>/page/action/",workspace.page_action,name="page_action"),path("projects/<int:pk>/attachments/",workspace.page_attachments,name="page_attachments"),path("attachments/<int:pk>/preview/",workspace.image_preview,name="attachment_preview"),path("attachments/<int:pk>/download/",workspace.download,name="attachment_download"),
  path("admin/",admin.site.urls),path("login/",auth.LoginView.as_view(template_name="work/login.html"),name="login"),
  path("logout/",auth.LogoutView.as_view(),name="logout"),
  path("",views.dashboard,name="dashboard"),path("projects/",views.projects,name="projects"),

@@ -11,6 +11,7 @@ from django.http import HttpResponseBadRequest
 from django.utils import timezone
 from .models import Project,Task,Note,Status
 from .forms import ProjectForm,TaskForm,NoteForm
+from . import workspace
 @login_required
 def dashboard(request):
     p=Project.objects.exclude(status__in=[Status.ARCHIVED,Status.CANCELLED])
@@ -42,14 +43,26 @@ def task_list(request,only_backlog=False):
 def tasks(request): return task_list(request)
 @login_required
 def backlog(request): return task_list(request,True)
+@transaction.atomic
 def edit(request,model,form_class,pk,destination,title):
-    obj=get_object_or_404(model,pk=pk) if pk else None
-    form=form_class(request.POST if request.method=="POST" else None,instance=obj)
-    if request.method=="POST" and form.is_valid():
+    obj=get_object_or_404(model.objects.select_for_update() if request.method=="POST" else model,pk=pk) if pk else None
+    before={k:workspace.snapshot(obj,k) for k in workspace.EDITABLE} if isinstance(obj,Project) else {}
+    initial={"project":request.GET.get("project")} if model==Task and not pk and request.GET.get("project","").isdigit() else None
+    form=form_class(request.POST if request.method=="POST" else None,instance=obj,initial=initial)
+    conflict=isinstance(obj,Project) and request.method=="POST" and request.POST.get("revision") is not None and request.POST.get("revision")!=str(obj.revision)
+    if conflict:
+        form.is_valid();form.add_error(None,"This project has changed. Reload before saving.")
+    if request.method=="POST" and form.is_valid() and not conflict:
         instance=form.save(commit=False)
         if isinstance(instance,Note) and not obj: instance.author=request.user
         instance.save()
         form.save_m2m()
+        if isinstance(instance,Project):
+            if before:
+                for key,value in before.items(): workspace.log(instance,request.user,key,value,workspace.snapshot(instance,key))
+                workspace.run_rules(instance,request.user,before["status"])
+                workspace.bump(instance)
+            else: workspace.log(instance,request.user,"created",None,instance.title)
         messages.success(request,"Saved successfully.")
         return redirect(destination)
     return render(request,"work/edit.html",{"form":form,"heading":title,"obj":obj,"destination":destination})
@@ -78,22 +91,26 @@ def ops(request): return render(request,"work/ops.html",{"notes":Note.objects.se
 def project_inline(request,pk):
     project=get_object_or_404(Project.objects.select_for_update(),pk=pk)
     field=request.POST.get("field")
-    allowed={"title","status","progress","start_date","due_date","completed_date","decommission_date","project_type","impact_area","stakeholders","monthly_roi","units_per_month","minutes_per_run","monthly_hours_saved","leads"}
-    if field not in allowed: return JsonResponse({"error":"Unsupported field"},status=400)
-    InlineForm=forms.modelform_factory(Project,fields=[field])
-    form=InlineForm(request.POST,instance=project)
-    if not form.is_valid(): return JsonResponse({"error": "; ".join(message for errors in form.errors.values() for message in errors)},status=400)
-    form.save()
+    try:
+        value=request.POST.getlist(field) if field=="leads" else request.POST.get(field)
+        workspace.set_field(project,request.user,field,value)
+        workspace.bump(project)
+    except (ValueError,TypeError,KeyError) as exc:
+        return JsonResponse({"error":str(exc)},status=400)
     return JsonResponse({"ok":True,"annual_roi":str(project.annual_roi) if project.annual_roi is not None else ""})
 
 @login_required
 @require_POST
+@transaction.atomic
 def project_bulk(request):
     ids=request.POST.getlist("ids")
     status=request.POST.get("status")
     if status not in Status.values or not ids or not all(i.isdigit() for i in ids):
         return HttpResponseBadRequest("Invalid selection")
-    count=Project.objects.filter(pk__in=ids).update(status=status,updated_at=timezone.now())
+    count=0
+    for project in Project.objects.select_for_update().filter(pk__in=ids).order_by("pk"):
+        workspace.set_field(project,request.user,"status",status)
+        workspace.bump(project);count+=1
     messages.success(request,f"{count} projects updated.")
     return redirect("projects")
 
@@ -103,5 +120,6 @@ def project_quick(request):
     title=request.POST.get("title","").strip()
     status=request.POST.get("status")
     if not title or len(title)>220 or status not in Status.values: return HttpResponseBadRequest("Invalid project")
-    Project.objects.create(title=title,status=status)
+    project=Project.objects.create(title=title,status=status)
+    workspace.log(project,request.user,"created",None,title)
     return redirect("projects")

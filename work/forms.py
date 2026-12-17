@@ -13,7 +13,7 @@ class ProjectForm(forms.ModelForm):
     )
     class Meta:
         model=Project
-        exclude=["updated_at"]
+        exclude=["updated_at","board_position","revision"]
         widgets={k: forms.DateInput(attrs={"type":"date"},format="%Y-%m-%d") for k in ["start_date","due_date","completed_date","decommission_date"]}
 class TaskForm(forms.ModelForm):
     class Meta:
